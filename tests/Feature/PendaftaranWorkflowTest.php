@@ -61,8 +61,10 @@ test('public registration creates a patient and a pending appointment using the 
         ->assertSee('Dokter Uji')
         ->assertSee('09:30');
 
-    $this->post(route('pendaftaran.store'), pendaftaranPayload($staff, today()->toDateString()))
-        ->assertRedirect(route('pendaftaran.create'))
+    $response = $this->post(route('pendaftaran.store'), pendaftaranPayload($staff, today()->toDateString()));
+    $pendaftaran = Pendaftaran::query()->firstOrFail();
+
+    $response->assertRedirect(route('pendaftaran.status', $pendaftaran->status_token))
         ->assertSessionHas('success');
 
     $this->assertDatabaseHas('pasiens', [
@@ -73,10 +75,17 @@ test('public registration creates a patient and a pending appointment using the 
         'staff_id' => $staff->id,
         'jam' => '09:30:00',
         'status' => Pendaftaran::STATUS_MENUNGGU_VERIFIKASI,
-        'nomor_antrean' => null,
+        'nomor_antrean' => 1,
+        'status_token' => $pendaftaran->status_token,
     ]);
     expect(Pendaftaran::query()->firstOrFail()->tanggal_kunjungan->toDateString())
         ->toBe(today()->toDateString());
+
+    $this->get(route('pendaftaran.status', $pendaftaran->status_token))
+        ->assertOk()
+        ->assertSee('001')
+        ->assertSee('Menunggu verifikasi')
+        ->assertSee('Antrean Saya');
 });
 
 test('registration rejects a date when the doctor does not practice that day', function () {
@@ -89,6 +98,23 @@ test('registration rejects a date when the doctor does not practice that day', f
 
     $this->assertDatabaseCount('pasiens', 0);
     $this->assertDatabaseCount('pendaftarans', 0);
+});
+
+test('public registration assigns the next number for the same doctor and visit date', function () {
+    $dayNames = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+    $staff = Staff::factory()->create(['hari' => $dayNames[today()->isoWeekday()]]);
+    $firstPayload = pendaftaranPayload($staff, today()->toDateString());
+    $secondPayload = array_merge($firstPayload, [
+        'nama' => 'Pasien Uji Kedua',
+        'no_hp' => '081234567891',
+    ]);
+
+    $this->post(route('pendaftaran.store'), $firstPayload)->assertSessionHas('success');
+    $this->post(route('pendaftaran.store'), $secondPayload)->assertSessionHas('success');
+
+    expect(
+        Pendaftaran::query()->orderBy('nomor_antrean')->pluck('nomor_antrean')->all()
+    )->toBe([1, 2]);
 });
 
 test('duplicate pending registration for the same patient and doctor is rejected', function () {
@@ -160,8 +186,67 @@ test('petugas approval assigns sequential queue numbers and records verifier', f
         ->get(route('petugas.antrean.pasien'))
         ->assertOk()
         ->assertSee($first->pasien->nama)
-        ->assertSee('0001')
-        ->assertSee('0002');
+        ->assertSee('001')
+        ->assertSee('002');
+});
+
+test('patient status link shows a reserved number before verification and enters the queue after approval', function () {
+    $petugas = userForRole('petugas');
+    $staff = Staff::factory()->create();
+    $pendaftaran = createPendaftaranForTest($staff, today()->toDateString(), [
+        'nomor_antrean' => 4,
+        'status_token' => str_repeat('a', 64),
+    ]);
+
+    $this->get(route('pendaftaran.status', $pendaftaran->status_token))
+        ->assertOk()
+        ->assertSee('004')
+        ->assertSee('Menunggu verifikasi')
+        ->assertSee('Anda akan masuk ke antrean pemeriksaan setelah petugas');
+
+    $this->actingAs($petugas)
+        ->get(route('petugas.pendaftaran.index'))
+        ->assertOk()
+        ->assertSee('004');
+
+    $this->get(route('petugas.antrean.pasien'))
+        ->assertOk()
+        ->assertDontSee($pendaftaran->pasien->nama);
+
+    $this->post(route('petugas.pendaftaran.approve', $pendaftaran))
+        ->assertSessionHas('success');
+
+    $this->get(route('pendaftaran.status', $pendaftaran->status_token))
+        ->assertOk()
+        ->assertSee('004')
+        ->assertSee('Masuk antrean pemeriksaan');
+
+    $this->get(route('petugas.antrean.pasien'))
+        ->assertOk()
+        ->assertSee($pendaftaran->pasien->nama)
+        ->assertSee('004');
+});
+
+test('patient status link returns not found for an invalid token and escapes rejection details', function () {
+    $staff = Staff::factory()->create();
+    $pendaftaran = createPendaftaranForTest($staff, today()->toDateString(), [
+        'status' => Pendaftaran::STATUS_DITOLAK,
+        'nomor_antrean' => 2,
+        'status_token' => str_repeat('b', 64),
+        'alasan_penolakan' => '<script>alert("reason")</script>',
+    ]);
+    $pendaftaran->pasien->update(['nama' => '<script>alert("patient")</script>']);
+
+    $this->get('/antrian-saya/not-a-valid-token')->assertNotFound();
+
+    $this->get(route('pendaftaran.status', $pendaftaran->status_token))
+        ->assertOk()
+        ->assertSee('002')
+        ->assertSee('Pendaftaran ditolak')
+        ->assertSee('&lt;script&gt;alert(&quot;patient&quot;)&lt;/script&gt;', false)
+        ->assertSee('&lt;script&gt;alert(&quot;reason&quot;)&lt;/script&gt;', false)
+        ->assertDontSee('<script>alert("patient")</script>', false)
+        ->assertDontSee('<script>alert("reason")</script>', false);
 });
 
 test('petugas rejection requires a reason and stores the verifier', function () {

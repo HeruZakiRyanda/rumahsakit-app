@@ -28,9 +28,14 @@ class Pendaftaran extends Model
         'jam',
         'status',
         'nomor_antrean',
+        'status_token',
         'diverifikasi_oleh',
         'diverifikasi_pada',
         'alasan_penolakan',
+    ];
+
+    protected $hidden = [
+        'status_token',
     ];
 
     protected function casts(): array

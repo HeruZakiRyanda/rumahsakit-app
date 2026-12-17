@@ -9,6 +9,7 @@ use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -65,7 +66,7 @@ class PendaftaranController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($validated, $staff): void {
+        $pendaftaran = DB::transaction(function () use ($validated, $staff): Pendaftaran {
             $pasien = Pasien::query()->firstOrCreate(
                 [
                     'nama' => $validated['nama'],
@@ -93,15 +94,40 @@ class PendaftaranController extends Controller
                 ]);
             }
 
-            $pasien->pendaftarans()->create([
+            Staff::query()
+                ->whereKey($staff->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $nomorTerakhir = Pendaftaran::query()
+                ->where('staff_id', $staff->id)
+                ->whereDate('tanggal_kunjungan', $validated['tanggal_kunjungan'])
+                ->whereNotNull('nomor_antrean')
+                ->max('nomor_antrean');
+
+            return $pasien->pendaftarans()->create([
                 'staff_id' => $staff->id,
                 'tanggal_kunjungan' => $validated['tanggal_kunjungan'],
                 'jam' => $staff->jam,
                 'status' => Pendaftaran::STATUS_MENUNGGU_VERIFIKASI,
+                'nomor_antrean' => (int) $nomorTerakhir + 1,
+                'status_token' => Str::random(64),
             ]);
         });
 
-        return redirect()->route('pendaftaran.create')
-            ->with('success', 'Pendaftaran terkirim dan menunggu verifikasi petugas.');
+        return redirect()->route('pendaftaran.status', $pendaftaran->status_token)
+            ->with('success', 'Pendaftaran terkirim. Nomor antrean Anda sudah ditentukan dan menunggu verifikasi petugas.');
+    }
+
+    public function status(string $statusToken): View
+    {
+        $pendaftaran = Pendaftaran::query()
+            ->with(['pasien', 'staff'])
+            ->where('status_token', $statusToken)
+            ->firstOrFail();
+
+        session(['pendaftaran_status_token' => $statusToken]);
+
+        return view('pendaftaran.status', ['pendaftaran' => $pendaftaran]);
     }
 }

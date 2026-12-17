@@ -123,8 +123,8 @@
                     </section>
 
                     <div class="alert alert-light border text-body-secondary rounded-4" role="note">
-                        Setelah dikirim, pendaftaran menunggu verifikasi petugas. Nomor antrean diberikan setelah
-                        pendaftaran disetujui.
+                        Nomor antrean ditentukan setelah pendaftaran dikirim. Pasien baru masuk ke antrean pemeriksaan
+                        setelah petugas menyetujui pendaftaran.
                     </div>
 
                     <div class="d-flex flex-column flex-sm-row justify-content-end gap-2">

@@ -17,6 +17,9 @@ Route::get('/rumahsakit', [StaffController::class, 'index'])->name('rumahsakit.i
 
 Route::get('/pendaftaran', [PendaftaranController::class, 'create'])
     ->name('pendaftaran.create');
+Route::get('/antrian-saya/{statusToken}', [PendaftaranController::class, 'status'])
+    ->where('statusToken', '[A-Za-z0-9]{64}')
+    ->name('pendaftaran.status');
 Route::post('/pendaftaran', [PendaftaranController::class, 'store'])
     ->middleware('throttle:5,1')
     ->name('pendaftaran.store');

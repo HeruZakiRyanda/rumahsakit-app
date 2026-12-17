@@ -44,13 +44,19 @@ class PendaftaranVerifikasiController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $nomorTerakhir = Pendaftaran::query()
-                ->where('staff_id', $pendaftaran->staff_id)
-                ->whereDate('tanggal_kunjungan', $pendaftaran->tanggal_kunjungan->toDateString())
-                ->whereNotNull('nomor_antrean')
-                ->max('nomor_antrean');
+            $nomorAntrean = $pendaftaran->nomor_antrean;
 
-            $nomorAntrean = (int) $nomorTerakhir + 1;
+            if ($nomorAntrean === null) {
+                $nomorTerakhir = Pendaftaran::query()
+                    ->where('staff_id', $pendaftaran->staff_id)
+                    ->whereDate('tanggal_kunjungan', $pendaftaran->tanggal_kunjungan->toDateString())
+                    ->whereNotNull('nomor_antrean')
+                    ->max('nomor_antrean');
+
+                $nomorAntrean = (int) $nomorTerakhir + 1;
+            }
+
+            $nomorAntrean = (int) $nomorAntrean;
 
             $pendaftaran->update([
                 'status' => Pendaftaran::STATUS_DISETUJUI,

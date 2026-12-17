@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="auto">
+<html lang="id" data-bs-theme="auto">
 
 <head>
     <meta charset="utf-8">
@@ -17,13 +17,13 @@
 
         body {
             min-height: 100vh;
-            min-height: -webkit-fill-available;
+            min-height: 100dvh;
             color: var(--bs-body-color);
             background-color: var(--bs-body-bg);
         }
 
         html {
-            height: -webkit-fill-available;
+            min-height: 100%;
         }
 
         h1,
@@ -35,36 +35,36 @@
             color: #465267;
         }
 
-        main {
+        .app-shell {
             min-height: 100vh;
+            min-height: 100dvh;
+        }
+
+        main {
+            min-width: 0;
             overflow-x: hidden;
-            overflow-y: auto;
         }
 
-        .sidebar {
-            background-color: #fff;
-            border-color: var(--bs-border-color) !important;
-        }
-
-        .sidebar .nav-link.dash {
+        .offcanvas .nav-link.dash {
             padding: .7rem .85rem;
             border-radius: .75rem;
             color: #758196;
             transition: background-color .18s ease, color .18s ease;
         }
 
-        .sidebar .nav-link.dash:hover {
+        .offcanvas .nav-link.dash:hover {
             color: #596b86;
             background-color: #f4f6f9;
         }
 
-        .sidebar .nav-link.dash.active {
+        .offcanvas .nav-link.dash.active {
             color: #5674a8;
             background-color: #edf2fb;
         }
 
         .app-content {
             flex: 1 0 auto;
+            min-width: 0;
         }
 
         .dropdown-toggle:not(:focus) {
@@ -203,72 +203,101 @@
 </head>
 
 <body>
-    <div class="d-flex min-vh-100">
-        <aside class="sidebar d-flex flex-column flex-shrink-0 p-3 border-end" style="width: 250px; min-height: 100vh;">
-            <a href="/" class="fs-4 fw-semibold text-body text-decoration-none">SehatConnect</a>
-            <hr class="border-secondary opacity-25">
+    <div class="app-shell d-flex flex-column">
+        <nav class="navbar bg-white border-bottom px-3 px-lg-4 py-3">
+            <div class="container-fluid p-0">
+                <a class="navbar-brand fw-semibold text-body" href="/">SehatConnect</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas"
+                    data-bs-target="#mainNavigation" aria-controls="mainNavigation" aria-label="Buka navigasi">
+                    <span class="navbar-toggler-icon" aria-hidden="true"></span>
+                </button>
+                <div class="offcanvas offcanvas-end" tabindex="-1" id="mainNavigation"
+                    aria-labelledby="mainNavigationLabel">
+                    <div class="offcanvas-header border-bottom">
+                        <h5 class="offcanvas-title" id="mainNavigationLabel">Menu</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="offcanvas"
+                            aria-label="Tutup"></button>
+                    </div>
+                    <div class="offcanvas-body d-flex flex-column">
+                        @auth
+                            @php
+                                $currentUser = auth()->user();
+                                $currentRoleLabel = match ($currentUser->role) {
+                                    'petugas' => 'Petugas',
+                                    'dokter' => 'Dokter',
+                                    'farmasi' => 'Farmasi',
+                                    default => 'Pengguna',
+                                };
+                            @endphp
+                            <section class="rounded-3 bg-body-tertiary p-3 mb-3" aria-label="Akun yang sedang login">
+                                <div class="small text-body-secondary mb-1">Akun aktif</div>
+                                <div class="fw-semibold text-break">{{ $currentUser->name }}</div>
+                                <div class="small text-body-secondary text-break">{{ $currentUser->email }}</div>
+                                <span class="badge rounded-pill bg-primary-subtle text-primary mt-2">
+                                    {{ $currentRoleLabel }}
+                                </span>
+                                @if ($currentUser->role === 'dokter' && $currentUser->staff)
+                                    <div class="small text-body-secondary mt-2">
+                                        Data dokter: {{ $currentUser->staff->nama }}
+                                    </div>
+                                @endif
+                            </section>
+                        @endauth
 
-            @auth
-                @php
-                    $currentUser = auth()->user();
-                    $currentRoleLabel = match ($currentUser->role) {
-                        'petugas' => 'Petugas',
-                        'dokter' => 'Dokter',
-                        'farmasi' => 'Farmasi',
-                        default => 'Pengguna',
-                    };
-                @endphp
-                <section class="rounded-3 bg-body-tertiary p-3 mb-3" aria-label="Akun yang sedang login">
-                    <div class="small text-body-secondary mb-1">Akun aktif</div>
-                    <div class="fw-semibold text-break">{{ $currentUser->name }}</div>
-                    <div class="small text-body-secondary text-break">{{ $currentUser->email }}</div>
-                    <span class="badge rounded-pill bg-primary-subtle text-primary mt-2">
-                        {{ $currentRoleLabel }}
-                    </span>
-                    @if ($currentUser->role === 'dokter' && $currentUser->staff)
-                        <div class="small text-body-secondary mt-2">
-                            Data dokter: {{ $currentUser->staff->nama }}
-                        </div>
-                    @endif
-                </section>
-            @endauth
+                        <form class="d-flex gap-2 mb-3" method="GET" action="{{ route('rumahsakit.index') }}"
+                            role="search">
+                            <input type="search" name="q" value="{{ request('q') }}" class="form-control"
+                                placeholder="Cari nama dokter..." aria-label="Cari nama dokter">
+                            <button class="btn btn-outline-primary" type="submit">Cari</button>
+                        </form>
 
-            <nav class="nav nav-pills flex-column gap-2">
-                <form method="GET" action="{{ route('rumahsakit.index') }}">
-                <div class="input-group">
-                    <input type="search" name="q" value="{{ request('q') }}" class="form-control"
-                        placeholder="Cari nama dokter...">
-                    <button class="btn btn-primary" type="submit">Cari</button>
+                        <nav class="nav nav-pills flex-column gap-2" aria-label="Navigasi utama">
+                            <a href="/" class="nav-link dash {{ request()->is('/') ? 'active' : '' }}"
+                                @if (request()->is('/')) aria-current="page" @endif>Dashboard</a>
+                            <a href="{{ route('rumahsakit.index') }}"
+                                class="nav-link dash {{ request()->routeIs('rumahsakit.*') ? 'active' : '' }}"
+                                @if (request()->routeIs('rumahsakit.*')) aria-current="page" @endif>Jadwal Dokter</a>
+                            <a class="nav-link dash {{ request()->routeIs('pendaftaran.create') ? 'active' : '' }}"
+                                href="{{ route('pendaftaran.create') }}"
+                                @if (request()->routeIs('pendaftaran.create')) aria-current="page" @endif>Pendaftaran Pasien</a>
+                            @guest
+                                @if (session()->has('pendaftaran_status_token'))
+                                    <a class="nav-link dash {{ request()->routeIs('pendaftaran.status') ? 'active' : '' }}"
+                                        href="{{ route('pendaftaran.status', session('pendaftaran_status_token')) }}"
+                                        @if (request()->routeIs('pendaftaran.status')) aria-current="page" @endif>Antrean Saya</a>
+                                @endif
+                            @endguest
+                            @auth
+                                @if (auth()->user()->role === 'petugas')
+                                    <a class="nav-link dash {{ request()->routeIs('petugas.pendaftaran.*') ? 'active' : '' }}"
+                                        href="{{ route('petugas.pendaftaran.index') }}"
+                                        @if (request()->routeIs('petugas.pendaftaran.*')) aria-current="page" @endif>Verifikasi Pendaftaran</a>
+                                    <a class="nav-link dash {{ request()->routeIs('petugas.antrean.*') ? 'active' : '' }}"
+                                        href="{{ route('petugas.antrean.pasien') }}"
+                                        @if (request()->routeIs('petugas.antrean.*')) aria-current="page" @endif>Antrean Pemeriksaan</a>
+                                @elseif (auth()->user()->role === 'dokter')
+                                    <a class="nav-link dash {{ request()->routeIs('dokter.*') ? 'active' : '' }}"
+                                        href="{{ route('dokter.pemeriksaan.index') }}"
+                                        @if (request()->routeIs('dokter.*')) aria-current="page" @endif>Resep Pemeriksaan</a>
+                                @elseif (auth()->user()->role === 'farmasi')
+                                    <a class="nav-link dash {{ request()->routeIs('farmasi.*') ? 'active' : '' }}"
+                                        href="{{ route('farmasi.antrean.index') }}"
+                                        @if (request()->routeIs('farmasi.*')) aria-current="page" @endif>Antrean Obat & Stok</a>
+                                @endif
+                                <form method="POST" action="{{ route('logout') }}">
+                                    @csrf
+                                    <button class="nav-link dash text-start w-100" type="submit">Keluar</button>
+                                </form>
+                            @else
+                                <a class="nav-link dash {{ request()->routeIs('login') ? 'active' : '' }}"
+                                    href="{{ route('login') }}"
+                                    @if (request()->routeIs('login')) aria-current="page" @endif>Login Staf</a>
+                            @endauth
+                        </nav>
+                    </div>
                 </div>
-                </form>
-                <a href="/" class="nav-link dash {{ request()->is('/') ? 'active' : '' }}">Dashboard</a>
-                <a href="{{ route('rumahsakit.index') }}"
-                    class="nav-link dash {{ request()->routeIs('rumahsakit.*') ? 'active' : '' }}">Jadwal Dokter</a>
-                <a class="nav-link dash {{ request()->routeIs('pendaftaran.create') ? 'active' : '' }}"
-                    href="{{ route('pendaftaran.create') }}">Pendaftaran Pasien</a>
-                @auth
-                    @if (auth()->user()->role === 'petugas')
-                        <a class="nav-link dash {{ request()->routeIs('petugas.pendaftaran.*') ? 'active' : '' }}"
-                            href="{{ route('petugas.pendaftaran.index') }}">Verifikasi Pendaftaran</a>
-                        <a class="nav-link dash {{ request()->routeIs('petugas.antrean.*') ? 'active' : '' }}"
-                            href="{{ route('petugas.antrean.pasien') }}">Antrean Pemeriksaan</a>
-                    @elseif (auth()->user()->role === 'dokter')
-                        <a class="nav-link dash {{ request()->routeIs('dokter.*') ? 'active' : '' }}"
-                            href="{{ route('dokter.pemeriksaan.index') }}">Resep Pemeriksaan</a>
-                    @elseif (auth()->user()->role === 'farmasi')
-                        <a class="nav-link dash {{ request()->routeIs('farmasi.*') ? 'active' : '' }}"
-                            href="{{ route('farmasi.antrean.index') }}">Antrean Obat & Stok</a>
-                    @endif
-                    <form method="POST" action="{{ route('logout') }}">
-                        @csrf
-                        <button class="nav-link dash text-start w-100" type="submit">Keluar</button>
-                    </form>
-                @else
-                    <a class="nav-link dash {{ request()->routeIs('login') ? 'active' : '' }}"
-                        href="{{ route('login') }}">Login Staf</a>
-                @endauth
-            </nav>
-        </aside>
+            </div>
+        </nav>
 
         <main class="flex-grow-1 bg-body-tertiary d-flex flex-column">
             <div class="app-content p-3 p-lg-4">

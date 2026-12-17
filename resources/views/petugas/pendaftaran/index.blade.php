@@ -30,6 +30,7 @@
                     <thead class="table-light">
                         <tr>
                             <th class="ps-4">Pasien</th>
+                            <th>Nomor antrean</th>
                             <th>Dokter</th>
                             <th>Jadwal kunjungan</th>
                             <th class="pe-4">Tindakan</th>
@@ -41,6 +42,11 @@
                                 <td class="ps-4">
                                     <div class="fw-semibold">{{ $pendaftaran->pasien->nama }}</div>
                                     <div class="small text-body-secondary">{{ $pendaftaran->pasien->no_hp }}</div>
+                                </td>
+                                <td class="fw-semibold">
+                                    {{ $pendaftaran->nomor_antrean
+                                        ? str_pad((string) $pendaftaran->nomor_antrean, 3, '0', STR_PAD_LEFT)
+                                        : '-' }}
                                 </td>
                                 <td>{{ $pendaftaran->staff->nama }}</td>
                                 <td>
@@ -71,7 +77,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="4" class="text-center text-body-secondary py-5">
+                                <td colspan="5" class="text-center text-body-secondary py-5">
                                     Tidak ada pendaftaran yang menunggu verifikasi.
                                 </td>
                             </tr>
