@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\StorePendaftaranRequest;
 use App\Models\Pasien;
 use App\Models\Pendaftaran;
 use App\Models\Staff;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -26,23 +26,9 @@ class PendaftaranController extends Controller
         return view('pendaftaran.daftar', ['staffs' => $staffs]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(StorePendaftaranRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255'],
-            'tgl_lahir' => ['required', 'date', 'before_or_equal:today'],
-            'jenis_kelamin' => ['required', Rule::in(['L', 'P'])],
-            'no_hp' => ['required', 'string', 'max:255'],
-            'alamat' => ['required', 'string', 'max:255'],
-            'staff_id' => [
-                'required',
-                Rule::exists('staffs', 'id')->where('posisi', 'Dokter'),
-            ],
-            'tanggal_kunjungan' => ['required', 'date', 'after_or_equal:today'],
-        ], [
-            'tgl_lahir.before_or_equal' => 'Tanggal lahir tidak boleh di masa depan.',
-            'tanggal_kunjungan.after_or_equal' => 'Tanggal kunjungan tidak boleh sebelum hari ini.',
-        ]);
+        $validated = $request->validated();
 
         $staff = Staff::query()
             ->whereKey($validated['staff_id'])
@@ -67,18 +53,36 @@ class PendaftaranController extends Controller
         }
 
         $pendaftaran = DB::transaction(function () use ($validated, $staff): Pendaftaran {
-            $pasien = Pasien::query()->firstOrCreate(
-                [
-                    'nama' => $validated['nama'],
-                    'tgl_lahir' => $validated['tgl_lahir'],
-                    'no_hp' => $validated['no_hp'],
-                ],
-                [
-                    'jenis_kelamin' => $validated['jenis_kelamin'],
-                    'alamat' => $validated['alamat'],
-                    'staff_id' => $staff->id,
-                ],
-            );
+            $pasien = Pasien::query()
+                ->where('no_identitas', $validated['no_identitas'])
+                ->lockForUpdate()
+                ->first();
+
+            if ($pasien === null) {
+                $pasien = Pasien::query()
+                    ->whereNull('no_identitas')
+                    ->where('nama', $validated['nama'])
+                    ->whereDate('tgl_lahir', $validated['tgl_lahir'])
+                    ->where('no_hp', $validated['no_hp'])
+                    ->lockForUpdate()
+                    ->first();
+            }
+
+            if ($pasien === null) {
+                $pasien = Pasien::query()->firstOrCreate(
+                    ['no_identitas' => $validated['no_identitas']],
+                    [
+                        'nama' => $validated['nama'],
+                        'tgl_lahir' => $validated['tgl_lahir'],
+                        'jenis_kelamin' => $validated['jenis_kelamin'],
+                        'no_hp' => $validated['no_hp'],
+                        'alamat' => $validated['alamat'],
+                        'staff_id' => $staff->id,
+                    ],
+                );
+            } elseif ($pasien->no_identitas === null) {
+                $pasien->update(['no_identitas' => $validated['no_identitas']]);
+            }
 
             $pasien = Pasien::query()->whereKey($pasien->id)->lockForUpdate()->firstOrFail();
 
@@ -126,22 +130,41 @@ class PendaftaranController extends Controller
             ->where('status_token', $statusToken)
             ->firstOrFail();
 
-        $antreanDokter = Pendaftaran::query()
-            ->where('staff_id', $pendaftaran->staff_id)
-            ->whereDate('tanggal_kunjungan', $pendaftaran->tanggal_kunjungan->toDateString())
-            ->whereIn('status', [
-                Pendaftaran::STATUS_DISETUJUI,
-                Pendaftaran::STATUS_DILAYANI,
-                Pendaftaran::STATUS_SELESAI,
-            ])
-            ->orderBy('nomor_antrean')
-            ->paginate(20);
-
         session(['pendaftaran_status_token' => $statusToken]);
 
         return view('pendaftaran.status', [
             'pendaftaran' => $pendaftaran,
-            'antreanDokter' => $antreanDokter,
+            'snapshotUrl' => route('pendaftaran.snapshot', $statusToken),
         ]);
+    }
+
+    public function statusSnapshot(string $statusToken): JsonResponse
+    {
+        $pendaftaran = Pendaftaran::query()
+            ->with('staff:id,nama')
+            ->where('status_token', $statusToken)
+            ->firstOrFail();
+
+        $appointments = Pendaftaran::query()
+            ->inCallQueue($pendaftaran->tanggal_kunjungan->toDateString())
+            ->where('staff_id', $pendaftaran->staff_id)
+            ->orderBy('nomor_antrean')
+            ->get(['nomor_antrean', 'status']);
+        $summary = Pendaftaran::summarizeDoctorQueue($appointments);
+
+        return response()->json([
+            'queues' => [[
+                'doctor_name' => $pendaftaran->staff->nama,
+                'patient_number' => $pendaftaran->nomor_antrean,
+                'patient_status' => $pendaftaran->status,
+                'patient_status_label' => $pendaftaran->status_label,
+                'rejection_reason' => $pendaftaran->status === Pendaftaran::STATUS_DITOLAK
+                    ? $pendaftaran->alasan_penolakan
+                    : null,
+                'current_number' => $summary['current_number'],
+                'current_numbers' => $summary['current_numbers'],
+                'next_numbers' => $summary['next_numbers'],
+            ]],
+        ])->header('Cache-Control', 'private, no-store');
     }
 }

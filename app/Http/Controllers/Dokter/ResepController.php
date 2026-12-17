@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\Dokter;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Dokter\StoreResepRequest;
 use App\Models\Obat;
 use App\Models\Pendaftaran;
 use App\Models\Resep;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -31,11 +32,9 @@ class ResepController extends Controller
         return view('dokter.pemeriksaan.index', ['pendaftarans' => $pendaftarans]);
     }
 
-    public function create(Request $request, Pendaftaran $pendaftaran): View
+    public function create(Pendaftaran $pendaftaran): View
     {
-        abort_if($request->user()->staff_id === null, 403);
-
-        $this->ensureCanPrescribe($request, $pendaftaran);
+        Gate::authorize('createPrescription', $pendaftaran);
 
         $obats = Obat::query()
             ->where('aktif', true)
@@ -45,21 +44,9 @@ class ResepController extends Controller
         return view('dokter.resep.create', compact('pendaftaran', 'obats'));
     }
 
-    public function store(Request $request, Pendaftaran $pendaftaran): RedirectResponse
+    public function store(StoreResepRequest $request, Pendaftaran $pendaftaran): RedirectResponse
     {
-        abort_if($request->user()->staff_id === null, 403);
-
-        $validated = $request->validate([
-            'items' => ['required', 'array', 'min:1', 'max:30'],
-            'items.*.obat_id' => [
-                'required',
-                'integer',
-                'distinct',
-                Rule::exists('obats', 'id')->where('aktif', true),
-            ],
-            'items.*.jumlah' => ['required', 'integer', 'min:1', 'max:100000'],
-            'items.*.aturan_pakai' => ['required', 'string', 'max:500'],
-        ]);
+        $validated = $request->validated();
 
         DB::transaction(function () use ($request, $pendaftaran, $validated): void {
             $lockedPendaftaran = Pendaftaran::query()
@@ -67,7 +54,7 @@ class ResepController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $this->ensureCanPrescribe($request, $lockedPendaftaran);
+            Gate::authorize('createPrescription', $lockedPendaftaran);
 
             foreach ($validated['items'] as $item) {
                 $obatExists = Obat::query()
@@ -95,16 +82,5 @@ class ResepController extends Controller
 
         return redirect()->route('dokter.pemeriksaan.index')
             ->with('success', 'Resep tersimpan dan sudah masuk antrean obat.');
-    }
-
-    private function ensureCanPrescribe(Request $request, Pendaftaran $pendaftaran): void
-    {
-        abort_unless(
-            (int) $pendaftaran->staff_id === (int) $request->user()->staff_id
-            && $pendaftaran->status === Pendaftaran::STATUS_SELESAI,
-            404,
-        );
-
-        abort_if($pendaftaran->resep()->exists(), 404);
     }
 }

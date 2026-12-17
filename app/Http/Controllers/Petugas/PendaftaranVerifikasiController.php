@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Petugas;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\RejectPendaftaranRequest;
 use App\Models\Pendaftaran;
 use App\Models\Staff;
 use Illuminate\Http\RedirectResponse;
@@ -72,11 +73,9 @@ class PendaftaranVerifikasiController extends Controller
         return back()->with('success', "Pendaftaran disetujui. Nomor antrean: {$nomorAntrean}.");
     }
 
-    public function reject(Request $request, Pendaftaran $pendaftaran): RedirectResponse
+    public function reject(RejectPendaftaranRequest $request, Pendaftaran $pendaftaran): RedirectResponse
     {
-        $validated = $request->validate([
-            'alasan_penolakan' => ['required', 'string', 'max:1000'],
-        ]);
+        $validated = $request->validated();
 
         DB::transaction(function () use ($request, $pendaftaran, $validated): void {
             $pendaftaran = Pendaftaran::query()

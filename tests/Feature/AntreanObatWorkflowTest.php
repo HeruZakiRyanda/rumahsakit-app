@@ -132,7 +132,7 @@ test('doctor cannot prescribe for another doctor or an unfinished examination', 
         ->assertNotFound();
 });
 
-test('pharmacy dispenses a prescription and deducts stock exactly once', function () {
+test('pharmacy advances prescription statuses in order and deducts stock on completion', function () {
     $staff = Staff::factory()->create();
     $doctor = clinicalUserForTest('dokter', $staff);
     $pharmacist = clinicalUserForTest('farmasi');
@@ -155,20 +155,60 @@ test('pharmacy dispenses a prescription and deducts stock exactly once', functio
         ->get(route('farmasi.antrean.index'))
         ->assertOk()
         ->assertSee('Pasien Resep')
-        ->assertSee('Amoxicillin 500 mg');
+        ->assertSee('Amoxicillin 500 mg')
+        ->assertSee('Menunggu')
+        ->assertSee('Mulai racik');
 
-    $this->post(route('farmasi.resep.dispense', $prescription))
+    $this->patch(route('farmasi.resep.update-status', $prescription), [
+        'status' => Resep::STATUS_SIAP_DIAMBIL,
+    ])->assertInvalid(['status' => 'Status resep harus diperbarui secara berurutan.']);
+
+    $this->assertDatabaseHas('reseps', [
+        'id' => $prescription->id,
+        'status' => Resep::STATUS_MENUNGGU,
+    ]);
+
+    $this->patch(route('farmasi.resep.update-status', $prescription), [
+        'status' => Resep::STATUS_DIRACIK,
+    ])
         ->assertSessionHas('success');
+
+    $this->get(route('farmasi.antrean.index'))
+        ->assertOk()
+        ->assertSee('Diracik');
+
+    $this->assertDatabaseHas('obats', ['id' => $medicine->id, 'stok' => 20]);
+    $this->assertDatabaseHas('reseps', ['id' => $prescription->id, 'status' => Resep::STATUS_DIRACIK]);
+
+    $this->patch(route('farmasi.resep.update-status', $prescription), [
+        'status' => Resep::STATUS_SIAP_DIAMBIL,
+    ])->assertSessionHas('success');
+
+    $this->get(route('farmasi.antrean.index'))
+        ->assertOk()
+        ->assertSee('Siap diambil');
+
+    $this->assertDatabaseHas('obats', ['id' => $medicine->id, 'stok' => 20]);
+    $this->assertDatabaseHas('reseps', ['id' => $prescription->id, 'status' => Resep::STATUS_SIAP_DIAMBIL]);
+
+    $this->patch(route('farmasi.resep.update-status', $prescription), [
+        'status' => Resep::STATUS_SELESAI,
+    ])->assertSessionHas('success');
+
+    $this->get(route('farmasi.antrean.index'))
+        ->assertOk()
+        ->assertSee('Selesai');
 
     $this->assertDatabaseHas('obats', ['id' => $medicine->id, 'stok' => 13]);
     $this->assertDatabaseHas('reseps', [
         'id' => $prescription->id,
-        'status' => Resep::STATUS_DISERAHKAN,
+        'status' => Resep::STATUS_SELESAI,
         'diserahkan_oleh' => $pharmacist->id,
     ]);
 
-    $this->post(route('farmasi.resep.dispense', $prescription))
-        ->assertInvalid(['resep' => 'Resep ini sudah diserahkan sebelumnya.']);
+    $this->patch(route('farmasi.resep.update-status', $prescription), [
+        'status' => Resep::STATUS_SELESAI,
+    ])->assertInvalid(['status' => 'Status resep harus diperbarui secara berurutan.']);
 
     $this->assertDatabaseHas('obats', ['id' => $medicine->id, 'stok' => 13]);
 });
@@ -204,14 +244,25 @@ test('pharmacy refuses a prescription with insufficient stock without partial de
     ]);
 
     $this->actingAs($pharmacist)
-        ->post(route('farmasi.resep.dispense', $prescription))
+        ->patch(route('farmasi.resep.update-status', $prescription), [
+            'status' => Resep::STATUS_DIRACIK,
+        ])
+        ->assertSessionHas('success');
+
+    $this->patch(route('farmasi.resep.update-status', $prescription), [
+        'status' => Resep::STATUS_SIAP_DIAMBIL,
+    ])->assertSessionHas('success');
+
+    $this->patch(route('farmasi.resep.update-status', $prescription), [
+        'status' => Resep::STATUS_SELESAI,
+    ])
         ->assertInvalid(["obat_{$shortageMedicine->id}" => 'Stok Zinc 20 mg tidak cukup']);
 
     $this->assertDatabaseHas('obats', ['id' => $availableMedicine->id, 'stok' => 10]);
     $this->assertDatabaseHas('obats', ['id' => $shortageMedicine->id, 'stok' => 1]);
     $this->assertDatabaseHas('reseps', [
         'id' => $prescription->id,
-        'status' => Resep::STATUS_MENUNGGU,
+        'status' => Resep::STATUS_SIAP_DIAMBIL,
     ]);
 });
 

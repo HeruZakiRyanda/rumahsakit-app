@@ -10,7 +10,51 @@ class Resep extends Model
 {
     public const STATUS_MENUNGGU = 'menunggu';
 
-    public const STATUS_DISERAHKAN = 'diserahkan';
+    public const STATUS_DIRACIK = 'diracik';
+
+    public const STATUS_SIAP_DIAMBIL = 'siap_diambil';
+
+    public const STATUS_SELESAI = 'selesai';
+
+    /**
+     * @var list<string>
+     */
+    public const STATUS_AKTIF = [
+        self::STATUS_MENUNGGU,
+        self::STATUS_DIRACIK,
+        self::STATUS_SIAP_DIAMBIL,
+    ];
+
+    public function getStatusLabelAttribute(): string
+    {
+        return match ($this->status) {
+            self::STATUS_MENUNGGU => 'Menunggu',
+            self::STATUS_DIRACIK => 'Diracik',
+            self::STATUS_SIAP_DIAMBIL => 'Siap diambil',
+            self::STATUS_SELESAI => 'Selesai',
+            default => $this->status,
+        };
+    }
+
+    public function nextStatus(): ?string
+    {
+        return match ($this->status) {
+            self::STATUS_MENUNGGU => self::STATUS_DIRACIK,
+            self::STATUS_DIRACIK => self::STATUS_SIAP_DIAMBIL,
+            self::STATUS_SIAP_DIAMBIL => self::STATUS_SELESAI,
+            default => null,
+        };
+    }
+
+    public function nextStatusLabel(): ?string
+    {
+        return match ($this->nextStatus()) {
+            self::STATUS_DIRACIK => 'Mulai racik',
+            self::STATUS_SIAP_DIAMBIL => 'Tandai siap diambil',
+            self::STATUS_SELESAI => 'Selesaikan penyerahan',
+            default => null,
+        };
+    }
 
     protected $fillable = [
         'pendaftaran_id',

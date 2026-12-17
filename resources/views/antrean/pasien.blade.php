@@ -24,12 +24,14 @@
             </div>
         @endif
 
+        @include('antrean.board', ['snapshotUrl' => $snapshotUrl])
+
         <div class="row g-3 mb-4">
             <div class="col-12 col-md-4">
                 <div class="card border-0 shadow-sm rounded-4">
                     <div class="card-body">
                         <p class="small text-body-secondary mb-1">Menunggu</p>
-                        <h2 class="h3 mb-0">{{ $jumlahMenunggu }}</h2>
+                        <h2 class="h3 mb-0" data-summary-waiting>{{ $jumlahMenunggu }}</h2>
                     </div>
                 </div>
             </div>
@@ -37,7 +39,7 @@
                 <div class="card border-0 shadow-sm rounded-4">
                     <div class="card-body">
                         <p class="small text-body-secondary mb-1">Sedang dilayani</p>
-                        <h2 class="h3 mb-0">{{ $jumlahDilayani }}</h2>
+                        <h2 class="h3 mb-0" data-summary-serving>{{ $jumlahDilayani }}</h2>
                     </div>
                 </div>
             </div>
@@ -45,7 +47,7 @@
                 <div class="card border-0 shadow-sm rounded-4">
                     <div class="card-body">
                         <p class="small text-body-secondary mb-1">Selesai diperiksa</p>
-                        <h2 class="h3 mb-0">{{ $jumlahSelesai }}</h2>
+                        <h2 class="h3 mb-0" data-summary-completed>{{ $jumlahSelesai }}</h2>
                     </div>
                 </div>
             </div>
@@ -57,7 +59,8 @@
                 <p class="small text-body-secondary mb-0">{{ today()->format('d/m/Y') }}</p>
             </div>
 
-            <div class="table-responsive">
+            <div data-queue-table-wrapper>
+                <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
@@ -92,16 +95,7 @@
                                 </td>
                                 <td class="pe-4">
                                     @if ($pendaftaran->status === \App\Models\Pendaftaran::STATUS_DISETUJUI)
-                                        <form method="POST"
-                                            action="{{ route('petugas.antrean.update-status', $pendaftaran) }}">
-                                            @csrf
-                                            @method('PATCH')
-                                            <input type="hidden" name="status"
-                                                value="{{ \App\Models\Pendaftaran::STATUS_DILAYANI }}">
-                                            <button type="submit" class="btn btn-sm btn-outline-primary">
-                                                Mulai dilayani
-                                            </button>
-                                        </form>
+                                        <span class="small text-body-secondary">Menunggu panggilan berikutnya</span>
                                     @elseif ($pendaftaran->status === \App\Models\Pendaftaran::STATUS_DILAYANI)
                                         <form method="POST"
                                             action="{{ route('petugas.antrean.update-status', $pendaftaran) }}">
@@ -129,9 +123,73 @@
                 </table>
             </div>
 
-            @if ($pendaftarans->hasPages())
-                <div class="card-footer bg-white border-0 px-4">{{ $pendaftarans->links() }}</div>
-            @endif
+                @if ($pendaftarans->hasPages())
+                    <div class="card-footer bg-white border-0 px-4">{{ $pendaftarans->links() }}</div>
+                @endif
+            </div>
         </div>
     </div>
+
+    <script>
+        (() => {
+            const board = document.querySelector('[data-queue-board]');
+            const tableWrapper = document.querySelector('[data-queue-table-wrapper]');
+            const waitingCount = document.querySelector('[data-summary-waiting]');
+            const servingCount = document.querySelector('[data-summary-serving]');
+            const completedCount = document.querySelector('[data-summary-completed]');
+
+            if (!board) {
+                return;
+            }
+
+            let isSyncingTable = false;
+
+            board.addEventListener('queue:updated', async (event) => {
+                const summary = event.detail?.summary;
+
+                if (summary) {
+                    if (waitingCount) {
+                        waitingCount.textContent = String(summary.waiting ?? 0);
+                    }
+
+                    if (servingCount) {
+                        servingCount.textContent = String(summary.serving ?? 0);
+                    }
+
+                    if (completedCount) {
+                        completedCount.textContent = String(summary.completed ?? 0);
+                    }
+                }
+
+                if (!event.detail?.changed || !tableWrapper || isSyncingTable) {
+                    return;
+                }
+
+                isSyncingTable = true;
+
+                try {
+                    const response = await fetch(window.location.href, {
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        cache: 'no-store',
+                    });
+
+                    if (!response.ok) {
+                        return;
+                    }
+
+                    const html = await response.text();
+                    const parsed = new DOMParser().parseFromString(html, 'text/html');
+                    const nextWrapper = parsed.querySelector('[data-queue-table-wrapper]');
+
+                    if (nextWrapper) {
+                        tableWrapper.replaceChildren(...nextWrapper.childNodes);
+                    }
+                } catch (error) {
+                    console.error('Gagal menyinkronkan tabel antrean:', error);
+                } finally {
+                    isSyncingTable = false;
+                }
+            });
+        })();
+    </script>
 @endsection

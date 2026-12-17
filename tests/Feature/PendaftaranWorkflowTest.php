@@ -12,6 +12,7 @@ function pendaftaranPayload(Staff $staff, string $tanggal): array
 {
     return [
         'nama' => 'Pasien Uji',
+        'no_identitas' => '1234567890123456',
         'tgl_lahir' => '1990-01-15',
         'jenis_kelamin' => 'P',
         'no_hp' => '081234567890',
@@ -69,6 +70,7 @@ test('public registration creates a patient and a pending appointment using the 
 
     $this->assertDatabaseHas('pasiens', [
         'nama' => 'Pasien Uji',
+        'no_identitas' => '1234567890123456',
         'staff_id' => $staff->id,
     ]);
     $this->assertDatabaseHas('pendaftarans', [
@@ -86,6 +88,23 @@ test('public registration creates a patient and a pending appointment using the 
         ->assertSee('001')
         ->assertSee('Menunggu verifikasi')
         ->assertSee('Antrean Saya');
+});
+
+test('public registration requires a 16-digit NIK before creating patient or appointment records', function () {
+    $this->travelTo(now()->startOfDay());
+
+    $dayNames = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+    $staff = Staff::factory()->create([
+        'hari' => $dayNames[today()->isoWeekday()],
+    ]);
+    $payload = pendaftaranPayload($staff, today()->toDateString());
+    $payload['no_identitas'] = '12345';
+
+    $this->post(route('pendaftaran.store'), $payload)
+        ->assertInvalid(['no_identitas' => 'NIK harus terdiri dari 16 angka.']);
+
+    $this->assertDatabaseCount('pasiens', 0);
+    $this->assertDatabaseCount('pendaftarans', 0);
 });
 
 test('registration rejects a date when the doctor does not practice that day', function () {
@@ -106,6 +125,7 @@ test('public registration assigns the next number for the same doctor and visit 
     $firstPayload = pendaftaranPayload($staff, today()->toDateString());
     $secondPayload = array_merge($firstPayload, [
         'nama' => 'Pasien Uji Kedua',
+        'no_identitas' => '1234567890123457',
         'no_hp' => '081234567891',
     ]);
 
@@ -154,6 +174,8 @@ test('only petugas can open registration verification and queue pages', function
 });
 
 test('petugas approval assigns sequential queue numbers and records verifier', function () {
+    $this->travelTo(now()->startOfDay());
+
     $petugas = User::factory()->create([
         'name' => 'Petugas Akun Uji',
         'email' => 'petugas-akun@example.test',
@@ -188,9 +210,18 @@ test('petugas approval assigns sequential queue numbers and records verifier', f
         ->assertSee($first->pasien->nama)
         ->assertSee('001')
         ->assertSee('002');
+
+    $this->get(route('petugas.antrean.snapshot'))
+        ->assertOk()
+        ->assertJsonCount(1, 'queues')
+        ->assertJsonPath('queues.0.current_number', null)
+        ->assertJsonPath('queues.0.next_numbers', [1, 2])
+        ->assertDontSee($first->pasien->nama);
 });
 
 test('patient status link shows a reserved number before verification and enters the queue after approval', function () {
+    $this->travelTo(now()->startOfDay());
+
     $petugas = userForRole('petugas');
     $staff = Staff::factory()->create();
     $pendaftaran = createPendaftaranForTest($staff, today()->toDateString(), [
@@ -220,8 +251,8 @@ test('patient status link shows a reserved number before verification and enters
         ->assertOk()
         ->assertSee('004')
         ->assertSee('Masuk antrean pemeriksaan')
-        ->assertSee('Antrean pemeriksaan dokter')
-        ->assertSee('Antrean Anda');
+        ->assertSee('Panggilan antrean')
+        ->assertSee('data-queue-board', false);
 
     $this->get(route('petugas.antrean.pasien'))
         ->assertOk()
@@ -230,6 +261,8 @@ test('patient status link shows a reserved number before verification and enters
 });
 
 test('patient queue only shows verified appointments for the same doctor and visit date', function () {
+    $this->travelTo(now()->startOfDay());
+
     $staff = Staff::factory()->create();
     $otherStaff = Staff::factory()->create();
     $today = today()->toDateString();
@@ -266,14 +299,86 @@ test('patient queue only shows verified appointments for the same doctor and vis
 
     $this->get(route('pendaftaran.status', $pendaftaran->status_token))
         ->assertOk()
-        ->assertSee('Antrean pemeriksaan dokter')
-        ->assertSee($staff->nama)
-        ->assertSee('001')
-        ->assertSee('002')
-        ->assertDontSee('006')
+        ->assertSee('data-queue-board', false);
+
+    $this->get(route('pendaftaran.snapshot', $pendaftaran->status_token))
+        ->assertOk()
+        ->assertJsonPath('queues.0.current_number', 2)
+        ->assertJsonPath('queues.0.next_numbers', [1])
+        ->assertDontSee($sameDoctorQueue->pasien->nama)
         ->assertDontSee('007')
-        ->assertDontSee('008')
-        ->assertDontSee($sameDoctorQueue->pasien->nama);
+        ->assertDontSee('008');
+});
+
+test('patient snapshot exposes only the current and next five numbers for its doctor and date', function () {
+    $this->travelTo(now()->startOfDay());
+
+    $staff = Staff::factory()->create(['nama' => 'Dokter Snapshot']);
+    $otherStaff = Staff::factory()->create(['nama' => 'Dokter Lain Snapshot']);
+    $today = today()->toDateString();
+    $tomorrow = today()->addDay()->toDateString();
+
+    $patientVisit = createPendaftaranForTest($staff, $today, [
+        'status' => Pendaftaran::STATUS_DILAYANI,
+        'nomor_antrean' => 1,
+        'status_token' => str_repeat('j', 64),
+    ]);
+    createPendaftaranForTest($staff, $today, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 2,
+        'status_token' => str_repeat('k', 64),
+    ]);
+    createPendaftaranForTest($staff, $today, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 3,
+        'status_token' => str_repeat('l', 64),
+    ]);
+    createPendaftaranForTest($staff, $today, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 4,
+        'status_token' => str_repeat('m', 64),
+    ]);
+    createPendaftaranForTest($staff, $today, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 5,
+        'status_token' => str_repeat('n', 64),
+    ]);
+    createPendaftaranForTest($staff, $today, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 6,
+        'status_token' => str_repeat('q', 64),
+    ]);
+    createPendaftaranForTest($staff, $today, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 7,
+        'status_token' => str_repeat('r', 64),
+    ]);
+    createPendaftaranForTest($otherStaff, $today, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 8,
+        'status_token' => str_repeat('o', 64),
+    ]);
+    createPendaftaranForTest($staff, $tomorrow, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 9,
+        'status_token' => str_repeat('p', 64),
+    ]);
+
+    $this->get(route('pendaftaran.status', $patientVisit->status_token))
+        ->assertOk()
+        ->assertSee('data-snapshot-url', false);
+
+    $this->get(route('pendaftaran.snapshot', $patientVisit->status_token))
+        ->assertOk()
+        ->assertJsonPath('queues.0.doctor_name', 'Dokter Snapshot')
+        ->assertJsonPath('queues.0.current_number', 1)
+        ->assertJsonPath('queues.0.current_numbers', [1])
+        ->assertJsonPath('queues.0.next_numbers', [2, 3, 4, 5, 6])
+        ->assertJsonPath('queues.0.patient_number', 1)
+        ->assertJsonPath('queues.0.patient_status_label', 'Sedang diperiksa')
+        ->assertDontSee($patientVisit->pasien->nama)
+        ->assertDontSee('Dokter Lain Snapshot')
+        ->assertDontSee('pasien_id');
 });
 
 test('patient status link returns not found for an invalid token and escapes rejection details', function () {
@@ -323,30 +428,124 @@ test('petugas rejection requires a reason and stores the verifier', function () 
 });
 
 test('petugas can move an approved queue item through service and completion', function () {
+    $this->travelTo(now()->startOfDay());
+
     $petugas = userForRole('petugas');
     $staff = Staff::factory()->create();
-    $pendaftaran = createPendaftaranForTest($staff, today()->toDateString(), [
+    $first = createPendaftaranForTest($staff, today()->toDateString(), [
         'status' => Pendaftaran::STATUS_DISETUJUI,
         'nomor_antrean' => 1,
     ]);
+    $second = createPendaftaranForTest($staff, today()->toDateString(), [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 2,
+    ]);
 
     $this->actingAs($petugas)
-        ->patch(route('petugas.antrean.update-status', $pendaftaran), [
-            'status' => Pendaftaran::STATUS_SELESAI,
+        ->patch(route('petugas.antrean.update-status', $first), [
+            'status' => Pendaftaran::STATUS_DILAYANI,
         ])
-        ->assertInvalid(['status' => 'Perubahan status antrean tidak valid.']);
+        ->assertInvalid(['status' => 'Status antrean hanya dapat ditandai selesai melalui aksi ini.']);
 
-    $this->patch(route('petugas.antrean.update-status', $pendaftaran), [
+    $this->post(route('petugas.antrean.call-next', $staff))
+        ->assertRedirect(route('petugas.antrean.pasien'))
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseHas('pendaftarans', [
+        'id' => $first->id,
         'status' => Pendaftaran::STATUS_DILAYANI,
+    ]);
+    $this->assertDatabaseHas('pendaftarans', [
+        'id' => $second->id,
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+    ]);
+
+    $this->post(route('petugas.antrean.call-next', $staff))
+        ->assertInvalid([
+            'queue' => 'Selesaikan pasien yang sedang dilayani sebelum memanggil berikutnya.',
+        ]);
+
+    $this->patch(route('petugas.antrean.update-status', $first), [
+        'status' => Pendaftaran::STATUS_SELESAI,
     ])->assertSessionHas('success');
 
-    $this->patch(route('petugas.antrean.update-status', $pendaftaran), [
+    $this->post(route('petugas.antrean.call-next', $staff))
+        ->assertSessionHas('success');
+
+    $this->patch(route('petugas.antrean.update-status', $second), [
         'status' => Pendaftaran::STATUS_SELESAI,
     ])->assertSessionHas('success');
 
     $this->assertDatabaseHas('pendaftarans', [
-        'id' => $pendaftaran->id,
+        'id' => $first->id,
         'status' => Pendaftaran::STATUS_SELESAI,
+    ]);
+    $this->assertDatabaseHas('pendaftarans', [
+        'id' => $second->id,
+        'status' => Pendaftaran::STATUS_SELESAI,
+    ]);
+});
+
+test('doctor can call and finish only appointments assigned to their staff profile', function () {
+    $this->travelTo(now()->startOfDay());
+
+    $doctorStaff = Staff::factory()->create();
+    $otherStaff = Staff::factory()->create();
+    $doctor = userForRole('dokter');
+    $doctor->forceFill(['staff_id' => $doctorStaff->id])->save();
+    $ownVisit = createPendaftaranForTest($doctorStaff, today()->toDateString(), [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 1,
+    ]);
+    $otherVisit = createPendaftaranForTest($otherStaff, today()->toDateString(), [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 1,
+    ]);
+
+    $this->actingAs($doctor)
+        ->get(route('dokter.antrean.index'))
+        ->assertOk()
+        ->assertSee('Antrean pemeriksaan');
+
+    $this->get(route('dokter.antrean.snapshot'))
+        ->assertOk()
+        ->assertJsonCount(1, 'queues')
+        ->assertJsonPath('queues.0.staff_id', $doctorStaff->id);
+
+    $this->post(route('dokter.antrean.call-next'))
+        ->assertRedirect(route('dokter.antrean.index'))
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseHas('pendaftarans', [
+        'id' => $ownVisit->id,
+        'status' => Pendaftaran::STATUS_DILAYANI,
+    ]);
+
+    $this->patch(route('dokter.antrean.update-status', $otherVisit), [
+        'status' => Pendaftaran::STATUS_SELESAI,
+    ])->assertNotFound();
+
+    $this->patch(route('dokter.antrean.update-status', $ownVisit), [
+        'status' => Pendaftaran::STATUS_SELESAI,
+    ])->assertSessionHas('success');
+
+    $this->assertDatabaseHas('pendaftarans', [
+        'id' => $otherVisit->id,
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+    ]);
+
+    $pharmacy = userForRole('farmasi');
+
+    $this->actingAs($pharmacy)
+        ->post(route('petugas.antrean.call-next', $doctorStaff))
+        ->assertForbidden();
+
+    $this->post(route('dokter.antrean.call-next'))
+        ->assertForbidden();
+
+    $this->assertDatabaseHas('pendaftarans', [
+        'id' => $otherVisit->id,
+        'status' => Pendaftaran::STATUS_DISETUJUI,
     ]);
 });
 

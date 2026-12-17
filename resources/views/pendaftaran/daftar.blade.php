@@ -43,6 +43,13 @@
                                 </div>
 
                                 <div class="col-12 col-md-6">
+                                    <label for="no_identitas" class="form-label">NIK (16 angka)</label>
+                                    <input type="text" class="form-control" id="no_identitas" name="no_identitas"
+                                        value="{{ old('no_identitas') }}" inputmode="numeric" pattern="[0-9]{16}"
+                                        minlength="16" maxlength="16" autocomplete="off" required>
+                                </div>
+
+                                <div class="col-12 col-md-6">
                                     <label for="tgl_lahir" class="form-label">Tanggal lahir</label>
                                     <input type="date" class="form-control" id="tgl_lahir" name="tgl_lahir"
                                         value="{{ old('tgl_lahir') }}" max="{{ today()->toDateString() }}" required>

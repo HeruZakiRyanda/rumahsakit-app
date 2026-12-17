@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Farmasi;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Farmasi\AddStockRequest;
+use App\Http\Requests\Farmasi\StoreObatRequest;
+use App\Http\Requests\Farmasi\UpdateResepStatusRequest;
 use App\Models\Obat;
 use App\Models\Resep;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -15,41 +17,35 @@ class AntreanObatController extends Controller
 {
     public function index(): View
     {
-        $resep = Resep::query()
+        $resepAktif = Resep::query()
             ->with(['pendaftaran.pasien', 'pendaftaran.staff', 'dokter', 'items.obat'])
-            ->where('status', Resep::STATUS_MENUNGGU)
+            ->whereIn('status', Resep::STATUS_AKTIF)
             ->orderBy('created_at')
             ->paginate(15);
 
-        $resepDiserahkan = Resep::query()
+        $resepSelesai = Resep::query()
             ->with(['pendaftaran.pasien', 'pendaftaran.staff', 'items.obat'])
-            ->where('status', Resep::STATUS_DISERAHKAN)
+            ->where('status', Resep::STATUS_SELESAI)
             ->orderByDesc('diserahkan_pada')
             ->paginate(10, ['*'], 'diserahkan_page');
 
         $obats = Obat::query()->orderBy('nama')->paginate(15, ['*'], 'obat_page');
 
-        return view('farmasi.antrean.index', compact('resep', 'resepDiserahkan', 'obats'));
+        return view('farmasi.antrean.index', compact('resepAktif', 'resepSelesai', 'obats'));
     }
 
-    public function storeMedicine(Request $request): RedirectResponse
+    public function storeMedicine(StoreObatRequest $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'nama' => ['required', 'string', 'max:255', 'unique:obats,nama'],
-            'satuan' => ['required', 'string', 'max:40'],
-            'stok' => ['required', 'integer', 'min:0', 'max:1000000'],
-        ]);
+        $validated = $request->validated();
 
         Obat::query()->create($validated + ['aktif' => true]);
 
         return back()->with('success', 'Obat berhasil ditambahkan ke katalog.');
     }
 
-    public function addStock(Request $request, Obat $obat): RedirectResponse
+    public function addStock(AddStockRequest $request, Obat $obat): RedirectResponse
     {
-        $validated = $request->validate([
-            'jumlah' => ['required', 'integer', 'min:1', 'max:1000000'],
-        ]);
+        $validated = $request->validated();
 
         DB::transaction(function () use ($obat, $validated): void {
             $obat = Obat::query()->whereKey($obat->id)->lockForUpdate()->firstOrFail();
@@ -67,21 +63,29 @@ class AntreanObatController extends Controller
         return back()->with('success', 'Stok obat berhasil ditambahkan.');
     }
 
-    public function dispense(Request $request, Resep $resep): RedirectResponse
+    public function updateStatus(UpdateResepStatusRequest $request, Resep $resep): RedirectResponse
     {
-        DB::transaction(function () use ($request, $resep): void {
+        $nextStatus = $request->validated()['status'];
+
+        DB::transaction(function () use ($request, $resep, $nextStatus): void {
             $resep = Resep::query()
                 ->whereKey($resep->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($resep->status !== Resep::STATUS_MENUNGGU) {
+            if ($resep->nextStatus() !== $nextStatus) {
                 throw ValidationException::withMessages([
-                    'resep' => 'Resep ini sudah diserahkan sebelumnya.',
+                    'status' => 'Status resep harus diperbarui secara berurutan.',
                 ]);
             }
 
-            $items = $resep->items()->orderBy('obat_id')->get();
+            if ($nextStatus !== Resep::STATUS_SELESAI) {
+                $resep->update(['status' => $nextStatus]);
+
+                return;
+            }
+
+            $items = $resep->items()->orderBy('obat_id')->lockForUpdate()->get();
 
             if ($items->isEmpty()) {
                 throw ValidationException::withMessages([
@@ -112,12 +116,18 @@ class AntreanObatController extends Controller
             }
 
             $resep->update([
-                'status' => Resep::STATUS_DISERAHKAN,
+                'status' => Resep::STATUS_SELESAI,
                 'diserahkan_oleh' => $request->user()->id,
                 'diserahkan_pada' => now(),
             ]);
         });
 
-        return back()->with('success', 'Obat berhasil diserahkan dan stok telah diperbarui.');
+        $message = match ($nextStatus) {
+            Resep::STATUS_DIRACIK => 'Resep mulai diracik.',
+            Resep::STATUS_SIAP_DIAMBIL => 'Resep siap diambil.',
+            Resep::STATUS_SELESAI => 'Resep selesai diserahkan dan stok telah diperbarui.',
+        };
+
+        return back()->with('success', $message);
     }
 }

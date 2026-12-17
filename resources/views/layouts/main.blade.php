@@ -4,6 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Dashboard')</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet"
         integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
@@ -221,30 +222,37 @@
                             aria-label="Tutup"></button>
                     </div>
                     <div class="offcanvas-body d-flex flex-column">
-                        <form class="d-flex gap-2 mb-3" method="GET" action="{{ route('rumahsakit.index') }}"
-                            role="search">
-                            <input type="search" name="q" value="{{ request('q') }}" class="form-control"
-                                placeholder="Cari nama dokter..." aria-label="Cari nama dokter">
-                            <button class="btn btn-outline-primary" type="submit">Cari</button>
-                        </form>
+                        @guest
+                            <form class="d-flex gap-2 mb-3" method="GET" action="{{ route('rumahsakit.index') }}"
+                                role="search">
+                                <input type="search" name="q" value="{{ request('q') }}" class="form-control"
+                                    placeholder="Cari nama dokter..." aria-label="Cari nama dokter">
+                                <button class="btn btn-outline-primary" type="submit">Cari</button>
+                            </form>
+                        @endguest
 
                         <nav class="nav nav-pills flex-column gap-2" aria-label="Navigasi utama">
-                            <a href="/" class="nav-link dash {{ request()->is('/') ? 'active' : '' }}"
-                                @if (request()->is('/')) aria-current="page" @endif>Dashboard</a>
-                            <a href="{{ route('rumahsakit.index') }}"
-                                class="nav-link dash {{ request()->routeIs('rumahsakit.*') ? 'active' : '' }}"
-                                @if (request()->routeIs('rumahsakit.*')) aria-current="page" @endif>Jadwal Dokter</a>
-                            <a class="nav-link dash {{ request()->routeIs('pendaftaran.create') ? 'active' : '' }}"
-                                href="{{ route('pendaftaran.create') }}"
-                                @if (request()->routeIs('pendaftaran.create')) aria-current="page" @endif>Pendaftaran Pasien</a>
                             @guest
+                                <a href="{{ url('/') }}" class="nav-link dash {{ request()->is('/') ? 'active' : '' }}"
+                                    @if (request()->is('/')) aria-current="page" @endif>Dashboard</a>
+                                <a href="{{ route('rumahsakit.index') }}"
+                                    class="nav-link dash {{ request()->routeIs('rumahsakit.*') ? 'active' : '' }}"
+                                    @if (request()->routeIs('rumahsakit.*')) aria-current="page" @endif>Jadwal Dokter</a>
+                                <a class="nav-link dash {{ request()->routeIs('pendaftaran.create') ? 'active' : '' }}"
+                                    href="{{ route('pendaftaran.create') }}"
+                                    @if (request()->routeIs('pendaftaran.create')) aria-current="page" @endif>Pendaftaran Pasien</a>
+                                <a class="nav-link dash {{ request()->routeIs('antrean.display') ? 'active' : '' }}"
+                                    href="{{ route('antrean.display') }}"
+                                    @if (request()->routeIs('antrean.display')) aria-current="page" @endif>Layar Antrean</a>
                                 @if (session()->has('pendaftaran_status_token'))
                                     <a class="nav-link dash {{ request()->routeIs('pendaftaran.status') ? 'active' : '' }}"
                                         href="{{ route('pendaftaran.status', session('pendaftaran_status_token')) }}"
                                         @if (request()->routeIs('pendaftaran.status')) aria-current="page" @endif>Antrean Saya</a>
                                 @endif
-                            @endguest
-                            @auth
+                                <a class="nav-link dash {{ request()->routeIs('login') ? 'active' : '' }}"
+                                    href="{{ route('login') }}"
+                                    @if (request()->routeIs('login')) aria-current="page" @endif>Login Staf</a>
+                            @else
                                 @if (auth()->user()->role === 'petugas')
                                     <a class="nav-link dash {{ request()->routeIs('petugas.pendaftaran.*') ? 'active' : '' }}"
                                         href="{{ route('petugas.pendaftaran.index') }}"
@@ -252,10 +260,19 @@
                                     <a class="nav-link dash {{ request()->routeIs('petugas.antrean.*') ? 'active' : '' }}"
                                         href="{{ route('petugas.antrean.pasien') }}"
                                         @if (request()->routeIs('petugas.antrean.*')) aria-current="page" @endif>Antrean Pemeriksaan</a>
+                                    <a class="nav-link dash {{ request()->routeIs('petugas.pasien.*') ? 'active' : '' }}"
+                                        href="{{ route('petugas.pasien.index') }}"
+                                        @if (request()->routeIs('petugas.pasien.*')) aria-current="page" @endif>Riwayat Pasien</a>
                                 @elseif (auth()->user()->role === 'dokter')
-                                    <a class="nav-link dash {{ request()->routeIs('dokter.*') ? 'active' : '' }}"
+                                    <a class="nav-link dash {{ request()->routeIs('dokter.antrean.*') ? 'active' : '' }}"
+                                        href="{{ route('dokter.antrean.index') }}"
+                                        @if (request()->routeIs('dokter.antrean.*')) aria-current="page" @endif>Antrean Pasien</a>
+                                    <a class="nav-link dash {{ request()->routeIs('dokter.pemeriksaan.*', 'dokter.resep.*') ? 'active' : '' }}"
                                         href="{{ route('dokter.pemeriksaan.index') }}"
-                                        @if (request()->routeIs('dokter.*')) aria-current="page" @endif>Resep Pemeriksaan</a>
+                                        @if (request()->routeIs('dokter.pemeriksaan.*', 'dokter.resep.*')) aria-current="page" @endif>Resep Pemeriksaan</a>
+                                    <a class="nav-link dash {{ request()->routeIs('dokter.pasien.*') ? 'active' : '' }}"
+                                        href="{{ route('dokter.pasien.index') }}"
+                                        @if (request()->routeIs('dokter.pasien.*')) aria-current="page" @endif>Riwayat Pasien</a>
                                 @elseif (auth()->user()->role === 'farmasi')
                                     <a class="nav-link dash {{ request()->routeIs('farmasi.*') ? 'active' : '' }}"
                                         href="{{ route('farmasi.antrean.index') }}"
@@ -265,11 +282,7 @@
                                     @csrf
                                     <button class="nav-link dash text-start w-100" type="submit">Keluar</button>
                                 </form>
-                            @else
-                                <a class="nav-link dash {{ request()->routeIs('login') ? 'active' : '' }}"
-                                    href="{{ route('login') }}"
-                                    @if (request()->routeIs('login')) aria-current="page" @endif>Login Staf</a>
-                            @endauth
+                            @endguest
                         </nav>
                     </div>
                 </div>

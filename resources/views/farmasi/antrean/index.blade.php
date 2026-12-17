@@ -28,8 +28,8 @@
 
         <section class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
             <div class="card-header bg-white border-0 p-4">
-                <h2 class="h5 mb-1">Antrean resep menunggu</h2>
-                <p class="small text-body-secondary mb-0">Stok hanya dikurangi setelah obat diserahkan.</p>
+                <h2 class="h5 mb-1">Antrean resep aktif</h2>
+                <p class="small text-body-secondary mb-0">Stok dikurangi saat penyerahan diselesaikan.</p>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -37,12 +37,13 @@
                         <tr>
                             <th class="ps-4">Pasien / Dokter</th>
                             <th>Obat dan aturan pakai</th>
+                            <th>Status</th>
                             <th>Stok</th>
                             <th class="pe-4">Tindakan</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse ($resep as $itemResep)
+                        @forelse ($resepAktif as $itemResep)
                             <tr>
                                 <td class="ps-4">
                                     <div class="fw-semibold">{{ $itemResep->pendaftaran->pasien->nama }}</div>
@@ -63,23 +64,26 @@
                                         </div>
                                     @endforeach
                                 </td>
+                                <td><span class="badge text-bg-primary">{{ $itemResep->status_label }}</span></td>
                                 <td>
                                     @foreach ($itemResep->items as $item)
                                         <div>{{ $item->obat->nama }}: {{ $item->obat->stok }} {{ $item->obat->satuan }}</div>
                                     @endforeach
                                 </td>
                                 <td class="pe-4">
-                                    <form method="POST" action="{{ route('farmasi.resep.dispense', $itemResep) }}">
+                                    <form method="POST" action="{{ route('farmasi.resep.update-status', $itemResep) }}">
                                         @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="status" value="{{ $itemResep->nextStatus() }}">
                                         <button type="submit" class="btn btn-sm btn-success">
-                                            Serahkan obat
+                                            {{ $itemResep->nextStatusLabel() }}
                                         </button>
                                     </form>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="4" class="text-center text-body-secondary py-5">
+                                <td colspan="5" class="text-center text-body-secondary py-5">
                                     Belum ada resep di antrean obat.
                                 </td>
                             </tr>
@@ -87,8 +91,8 @@
                     </tbody>
                 </table>
             </div>
-            @if ($resep->hasPages())
-                <div class="card-footer bg-white border-0 px-4">{{ $resep->links() }}</div>
+            @if ($resepAktif->hasPages())
+                <div class="card-footer bg-white border-0 px-4">{{ $resepAktif->links() }}</div>
             @endif
         </section>
 
@@ -168,7 +172,7 @@
 
         <section class="card border-0 shadow-sm rounded-4 overflow-hidden">
             <div class="card-header bg-white border-0 p-4">
-                <h2 class="h5 mb-1">Resep yang sudah diserahkan</h2>
+                <h2 class="h5 mb-1">Resep selesai</h2>
             </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -176,23 +180,25 @@
                         <tr>
                             <th class="ps-4">Pasien</th>
                             <th>Obat</th>
+                            <th>Status</th>
                             <th>Waktu penyerahan</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse ($resepDiserahkan as $resepSelesai)
+                        @forelse ($resepSelesai as $resepSelesaiItem)
                             <tr>
-                                <td class="ps-4">{{ $resepSelesai->pendaftaran->pasien->nama }}</td>
+                                <td class="ps-4">{{ $resepSelesaiItem->pendaftaran->pasien->nama }}</td>
                                 <td>
-                                    @foreach ($resepSelesai->items as $item)
+                                    @foreach ($resepSelesaiItem->items as $item)
                                         <div>{{ $item->obat->nama }} — {{ $item->jumlah }} {{ $item->obat->satuan }}</div>
                                     @endforeach
                                 </td>
-                                <td>{{ $resepSelesai->diserahkan_pada?->format('d/m/Y H:i') }}</td>
+                                <td><span class="badge text-bg-success">{{ $resepSelesaiItem->status_label }}</span></td>
+                                <td>{{ $resepSelesaiItem->diserahkan_pada?->format('d/m/Y H:i') }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="3" class="text-center text-body-secondary py-4">
+                                <td colspan="4" class="text-center text-body-secondary py-4">
                                     Belum ada resep yang diserahkan.
                                 </td>
                             </tr>
@@ -200,9 +206,9 @@
                     </tbody>
                 </table>
             </div>
-            @if ($resepDiserahkan->hasPages())
+            @if ($resepSelesai->hasPages())
                 <div class="card-footer bg-white border-0 px-4">
-                    {{ $resepDiserahkan->appends(request()->except('diserahkan_page'))->links() }}
+                    {{ $resepSelesai->appends(request()->except('diserahkan_page'))->links() }}
                 </div>
             @endif
         </section>
