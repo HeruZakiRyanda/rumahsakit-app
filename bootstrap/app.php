@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'petugas' => EnsurePetugas::class,
             'role' => EnsureUserHasRole::class,
         ]);
+        $middleware->trustProxies(at: '*');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
