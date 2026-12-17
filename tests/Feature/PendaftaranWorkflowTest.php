@@ -219,12 +219,61 @@ test('patient status link shows a reserved number before verification and enters
     $this->get(route('pendaftaran.status', $pendaftaran->status_token))
         ->assertOk()
         ->assertSee('004')
-        ->assertSee('Masuk antrean pemeriksaan');
+        ->assertSee('Masuk antrean pemeriksaan')
+        ->assertSee('Antrean pemeriksaan dokter')
+        ->assertSee('Antrean Anda');
 
     $this->get(route('petugas.antrean.pasien'))
         ->assertOk()
         ->assertSee($pendaftaran->pasien->nama)
         ->assertSee('004');
+});
+
+test('patient queue only shows verified appointments for the same doctor and visit date', function () {
+    $staff = Staff::factory()->create();
+    $otherStaff = Staff::factory()->create();
+    $today = today()->toDateString();
+    $tomorrow = today()->addDay()->toDateString();
+
+    $pendaftaran = createPendaftaranForTest($staff, $today, [
+        'nomor_antrean' => 5,
+        'status_token' => str_repeat('c', 64),
+    ]);
+    $sameDoctorQueue = createPendaftaranForTest($staff, $today, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 1,
+        'status_token' => str_repeat('d', 64),
+    ]);
+    createPendaftaranForTest($staff, $today, [
+        'status' => Pendaftaran::STATUS_DILAYANI,
+        'nomor_antrean' => 2,
+        'status_token' => str_repeat('e', 64),
+    ]);
+    createPendaftaranForTest($staff, $today, [
+        'nomor_antrean' => 6,
+        'status_token' => str_repeat('f', 64),
+    ]);
+    createPendaftaranForTest($otherStaff, $today, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 7,
+        'status_token' => str_repeat('g', 64),
+    ]);
+    createPendaftaranForTest($staff, $tomorrow, [
+        'status' => Pendaftaran::STATUS_DISETUJUI,
+        'nomor_antrean' => 8,
+        'status_token' => str_repeat('h', 64),
+    ]);
+
+    $this->get(route('pendaftaran.status', $pendaftaran->status_token))
+        ->assertOk()
+        ->assertSee('Antrean pemeriksaan dokter')
+        ->assertSee($staff->nama)
+        ->assertSee('001')
+        ->assertSee('002')
+        ->assertDontSee('006')
+        ->assertDontSee('007')
+        ->assertDontSee('008')
+        ->assertDontSee($sameDoctorQueue->pasien->nama);
 });
 
 test('patient status link returns not found for an invalid token and escapes rejection details', function () {

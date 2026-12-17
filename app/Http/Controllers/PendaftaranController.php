@@ -126,8 +126,22 @@ class PendaftaranController extends Controller
             ->where('status_token', $statusToken)
             ->firstOrFail();
 
+        $antreanDokter = Pendaftaran::query()
+            ->where('staff_id', $pendaftaran->staff_id)
+            ->whereDate('tanggal_kunjungan', $pendaftaran->tanggal_kunjungan->toDateString())
+            ->whereIn('status', [
+                Pendaftaran::STATUS_DISETUJUI,
+                Pendaftaran::STATUS_DILAYANI,
+                Pendaftaran::STATUS_SELESAI,
+            ])
+            ->orderBy('nomor_antrean')
+            ->paginate(20);
+
         session(['pendaftaran_status_token' => $statusToken]);
 
-        return view('pendaftaran.status', ['pendaftaran' => $pendaftaran]);
+        return view('pendaftaran.status', [
+            'pendaftaran' => $pendaftaran,
+            'antreanDokter' => $antreanDokter,
+        ]);
     }
 }

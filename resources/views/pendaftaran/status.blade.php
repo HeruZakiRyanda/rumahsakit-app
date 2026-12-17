@@ -79,5 +79,66 @@
                 </section>
             </div>
         </div>
+
+        <section class="card border-0 shadow-sm rounded-4 mt-4" aria-labelledby="doctor-queue-title">
+            <div class="card-header bg-white border-0 p-4">
+                <h2 class="h5 fw-semibold mb-1" id="doctor-queue-title">Antrean pemeriksaan dokter</h2>
+                <p class="small text-body-secondary mb-0">
+                    {{ $pendaftaran->staff->nama }} · {{ $pendaftaran->tanggal_kunjungan->format('d/m/Y') }}
+                </p>
+                @if ($pendaftaran->status === \App\Models\Pendaftaran::STATUS_MENUNGGU_VERIFIKASI)
+                    <p class="small text-body-secondary mt-2 mb-0">
+                        Nomor Anda belum masuk daftar ini. Pasien baru ditampilkan setelah diverifikasi.
+                    </p>
+                @endif
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Nomor antrean</th>
+                            <th>Status</th>
+                            <th class="pe-4">Keterangan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($antreanDokter as $antrian)
+                            <tr @class(['table-primary' => $antrian->is($pendaftaran)])>
+                                <td class="ps-4 fw-semibold">
+                                    {{ str_pad((string) $antrian->nomor_antrean, 3, '0', STR_PAD_LEFT) }}
+                                </td>
+                                <td>
+                                    @if ($antrian->status === \App\Models\Pendaftaran::STATUS_DISETUJUI)
+                                        <span class="badge bg-warning-subtle text-warning-emphasis">Menunggu giliran</span>
+                                    @elseif ($antrian->status === \App\Models\Pendaftaran::STATUS_DILAYANI)
+                                        <span class="badge bg-primary-subtle text-primary">Sedang dilayani</span>
+                                    @else
+                                        <span class="badge bg-success-subtle text-success">Selesai</span>
+                                    @endif
+                                </td>
+                                <td class="pe-4">
+                                    @if ($antrian->is($pendaftaran))
+                                        <span class="badge bg-primary">Antrean Anda</span>
+                                    @else
+                                        <span class="text-body-secondary">-</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="3" class="text-center text-body-secondary py-5">
+                                    Belum ada pasien yang masuk antrean untuk dokter dan tanggal ini.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            @if ($antreanDokter->hasPages())
+                <div class="card-footer bg-white border-0 px-4">{{ $antreanDokter->links() }}</div>
+            @endif
+        </section>
     </div>
 @endsection
