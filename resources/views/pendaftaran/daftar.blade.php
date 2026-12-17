@@ -5,10 +5,9 @@
 @section('container')
     <div class="container-fluid px-0">
         <div class="mb-4">
-            <span class="badge rounded-pill bg-primary-subtle text-primary mb-2">PENDAFTARAN</span>
             <h1 class="h3 fw-semibold mb-1">Pendaftaran Pasien</h1>
             <p class="text-body-secondary mb-0">
-                Isi data diri dan jadwal yang diinginkan. Petugas akan memverifikasi pendaftaran Anda.
+                Isi data pasien dan pilih dokter serta jadwal kunjungan.
             </p>
         </div>
 
@@ -32,11 +31,8 @@
                     @csrf
 
                     <section class="card border-0 shadow-sm rounded-4 mb-4">
-                        <div class="card-header bg-white border-0 px-4 pt-4 pb-0">
+                        <div class="card-header bg-white border-0 px-4 pt-4 pb-2">
                             <h2 class="h5 fw-semibold mb-1">Data diri</h2>
-                            <p class="small text-body-secondary mb-0">
-                                Informasi ini digunakan untuk proses pendaftaran.
-                            </p>
                         </div>
                         <div class="card-body p-4">
                             <div class="row g-3">
@@ -78,11 +74,8 @@
                     </section>
 
                     <section class="card border-0 shadow-sm rounded-4 mb-4">
-                        <div class="card-header bg-white border-0 px-4 pt-4 pb-0">
+                        <div class="card-header bg-white border-0 px-4 pt-4 pb-2">
                             <h2 class="h5 fw-semibold mb-1">Jadwal yang diinginkan</h2>
-                            <p class="small text-body-secondary mb-0">
-                                Pilihan dokter dan jam praktik akan disesuaikan dengan jadwal yang tersedia.
-                            </p>
                         </div>
                         <div class="card-body p-4">
                             <div class="row g-3">
@@ -99,7 +92,6 @@
                                             </option>
                                         @endforeach
                                     </select>
-                                    <div class="form-text">Hari dan jam praktik mengikuti jadwal dokter.</div>
                                 </div>
 
                                 <div class="col-12 col-md-6">
@@ -121,11 +113,6 @@
                             </div>
                         </div>
                     </section>
-
-                    <div class="alert alert-light border text-body-secondary rounded-4" role="note">
-                        Nomor antrean ditentukan setelah pendaftaran dikirim. Pasien baru masuk ke antrean pemeriksaan
-                        setelah petugas menyetujui pendaftaran.
-                    </div>
 
                     <div class="d-flex flex-column flex-sm-row justify-content-end gap-2">
                         <a href="/" class="btn btn-outline-secondary">Batal</a>

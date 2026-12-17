@@ -206,7 +206,9 @@
     <div class="app-shell d-flex flex-column">
         <nav class="navbar bg-white border-bottom px-3 px-lg-4 py-3">
             <div class="container-fluid p-0">
-                <a class="navbar-brand fw-semibold text-body" href="/">SehatConnect</a>
+                <a class="navbar-brand d-inline-flex align-items-center gap-2 fw-semibold text-body" href="/">
+                    <span>SehatConnect</span>
+                </a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="offcanvas"
                     data-bs-target="#mainNavigation" aria-controls="mainNavigation" aria-label="Buka navigasi">
                     <span class="navbar-toggler-icon" aria-hidden="true"></span>
@@ -219,31 +221,6 @@
                             aria-label="Tutup"></button>
                     </div>
                     <div class="offcanvas-body d-flex flex-column">
-                        @auth
-                            @php
-                                $currentUser = auth()->user();
-                                $currentRoleLabel = match ($currentUser->role) {
-                                    'petugas' => 'Petugas',
-                                    'dokter' => 'Dokter',
-                                    'farmasi' => 'Farmasi',
-                                    default => 'Pengguna',
-                                };
-                            @endphp
-                            <section class="rounded-3 bg-body-tertiary p-3 mb-3" aria-label="Akun yang sedang login">
-                                <div class="small text-body-secondary mb-1">Akun aktif</div>
-                                <div class="fw-semibold text-break">{{ $currentUser->name }}</div>
-                                <div class="small text-body-secondary text-break">{{ $currentUser->email }}</div>
-                                <span class="badge rounded-pill bg-primary-subtle text-primary mt-2">
-                                    {{ $currentRoleLabel }}
-                                </span>
-                                @if ($currentUser->role === 'dokter' && $currentUser->staff)
-                                    <div class="small text-body-secondary mt-2">
-                                        Data dokter: {{ $currentUser->staff->nama }}
-                                    </div>
-                                @endif
-                            </section>
-                        @endauth
-
                         <form class="d-flex gap-2 mb-3" method="GET" action="{{ route('rumahsakit.index') }}"
                             role="search">
                             <input type="search" name="q" value="{{ request('q') }}" class="form-control"

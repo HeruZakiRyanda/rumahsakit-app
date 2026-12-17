@@ -101,6 +101,21 @@ test('doctor can add a prescription to an owned completed examination', function
     $this->assertDatabaseHas('obats', ['id' => $medicine->id, 'stok' => 20]);
 });
 
+test('doctor examination list only shows patients assigned to their staff profile', function () {
+    $doctorStaff = Staff::factory()->create();
+    $otherStaff = Staff::factory()->create();
+    $doctor = clinicalUserForTest('dokter', $doctorStaff);
+    completedVisitForTest($doctorStaff, 'Pasien Dokter Sendiri');
+    completedVisitForTest($otherStaff, 'Pasien Dokter Lain');
+
+    $this->actingAs($doctor)
+        ->get(route('dokter.pemeriksaan.index'))
+        ->assertOk()
+        ->assertSee('Pasien Dokter Sendiri')
+        ->assertDontSee('Pasien Dokter Lain')
+        ->assertSee('pasien yang berkonsultasi dengan Anda');
+});
+
 test('doctor cannot prescribe for another doctor or an unfinished examination', function () {
     $doctorStaff = Staff::factory()->create();
     $otherStaff = Staff::factory()->create();
@@ -256,9 +271,8 @@ test('doctor and pharmacy accounts are redirected to their own workspaces after 
 
     $this->get(route('dokter.pemeriksaan.index'))
         ->assertOk()
-        ->assertSee('Dokter Akun Uji')
-        ->assertSee('dokter-akun@example.test')
-        ->assertSee('Data dokter: '.$doctorStaff->nama);
+        ->assertSee('Resep pemeriksaan')
+        ->assertDontSee('Akun aktif');
 
     $this->post(route('logout'));
 
@@ -269,6 +283,6 @@ test('doctor and pharmacy accounts are redirected to their own workspaces after 
 
     $this->get(route('farmasi.antrean.index'))
         ->assertOk()
-        ->assertSee('Farmasi Akun Uji')
-        ->assertSee('farmasi-akun@example.test');
+        ->assertSee('Antrean obat dan stok')
+        ->assertDontSee('Akun aktif');
 });

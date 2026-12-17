@@ -7,7 +7,9 @@
         <div class="mb-4">
             <span class="badge rounded-pill bg-primary-subtle text-primary mb-2">AREA DOKTER</span>
             <h1 class="h3 fw-semibold mb-1">Resep pemeriksaan</h1>
-            <p class="text-body-secondary mb-0">Pilih pemeriksaan selesai untuk membuat resep pasien.</p>
+            <p class="text-body-secondary mb-0">
+                Daftar ini hanya menampilkan pemeriksaan selesai dari pasien yang berkonsultasi dengan Anda.
+            </p>
         </div>
 
         @if (session('success'))

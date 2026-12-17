@@ -372,9 +372,8 @@ test('petugas login rejects non-petugas accounts and authenticates a petugas', f
     $this->assertAuthenticatedAs($petugas);
     $this->get(route('petugas.pendaftaran.index'))
         ->assertOk()
-        ->assertSee('Petugas Login Uji')
-        ->assertSee('petugas-login@example.test')
-        ->assertSee('Petugas');
+        ->assertSee('Verifikasi pendaftaran')
+        ->assertDontSee('Akun aktif');
 
     $this->post(route('logout'))
         ->assertRedirect(route('login'));

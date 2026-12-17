@@ -7,7 +7,6 @@
         <div class="col-12 col-md-8 col-lg-5">
             <section class="card border-0 shadow-sm rounded-4">
                 <div class="card-body p-4 p-lg-5">
-                    <span class="badge rounded-pill bg-primary-subtle text-primary mb-3">AKSES STAF</span>
                     <h1 class="h3 fw-semibold mb-2">Login staf</h1>
                     <p class="text-body-secondary mb-4">
                         Masuk dengan akun petugas, dokter, atau farmasi yang sudah terdaftar.
